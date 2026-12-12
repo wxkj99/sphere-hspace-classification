@@ -1,0 +1,3 @@
+name: sphere-hspace-classification
+include: src vendor/cubical
+flags: --safe --cubical --guardedness --no-import-sorts -WnoUnsupportedIndexedMatch
