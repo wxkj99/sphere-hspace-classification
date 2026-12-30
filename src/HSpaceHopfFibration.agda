@@ -1,61 +1,49 @@
 {-# OPTIONS --cubical --safe --guardedness #-}
 module HSpaceHopfFibration where
 
--- Reuse the non-associative Hopf construction already needed by S7.
--- The sphere instance below fixes the original attaching-map indices.
-open import Cubical.Foundations.Prelude
-open import Cubical.Foundations.Function using (_∘_)
-open import Cubical.Foundations.Equiv using (equivToIso)
-open import Cubical.Foundations.Isomorphism
+open import Topology hiding (inl; inr)
 open import Cubical.Foundations.Pointed
-open import Cubical.Foundations.HLevels
-open import Cubical.Foundations.Transport using (pathToIso)
-open import Cubical.Data.Nat
-open import Cubical.HITs.Join using (join)
+open import Cubical.Data.Unit using (Unit*; tt*)
+open import Cubical.Data.Sigma using (Σ-cong-iso-fst; Σ-cong-equiv-snd; Σ-swap-≃; lUnit*×Iso)
+open import Cubical.HITs.Join using (joinPushout-iso-join)
+open import Cubical.HITs.Pushout using (pushoutIso')
+open import Cubical.HITs.Pushout.Flattening using (module FlatteningLemma)
+open import Cubical.HITs.Susp using (Susp≃PushoutSusp*)
 open import Cubical.HITs.Sn
 open import Cubical.HITs.Sn.Multiplication using (IsoSphereJoin)
-open import Cubical.HITs.PropositionalTruncation
 open import Cubical.Homotopy.HSpace using (HSpace)
-open import Octonion.Double public using (module HopfNA)
 
--- The sphere indices are exactly those used by Hopf.Invariant.AttachingMap.
 module At (k : ℕ) (h : HSpace (S₊∙ (suc k))) where
+  open HSpace h
   private
-    connected : (x y : S₊ (suc k)) → ∥ x ≡ y ∥₁
-    connected = sphereElim k
-      (λ _ → isProp→isOfHLevelSuc k (isPropΠ λ _ → squash₁))
-      (sphereElim k (λ _ → isProp→isOfHLevelSuc k squash₁) ∣ refl ∣₁)
+    X = S₊ (suc k)
+    translate : (f : X → X → X) → (∀ x → f (ptSn (suc k)) x ≡ x) → ∀ a → isEquiv (f a)
+    translate f unit = sphereElim k (λ a → isProp→isOfHLevelSuc k (isPropIsEquiv (f a)))
+      (subst isEquiv (sym (funExt unit)) (idIsEquiv X))
 
-  module F = HopfNA h connected
+    right left : X → X ≃ X
+    right a = (λ z → μ z a) , translate (λ y x → μ x y) μᵣ a
+    left a = μ a , translate μ μₗ a
+    pole : X → Unit* {ℓ-zero}
+    pole _ = tt*
+    module F = FlatteningLemma pole pole (λ _ → X) (λ _ → X) right
+    base = equivToIso (Susp≃PushoutSusp* {ℓ-zero} {ℓ-zero} {ℓ-zero} {X})
 
-  B : Type
-  B = S₊ (2 + k)
-
-  B∙ : Pointed ℓ-zero
   B∙ = S₊∙ (2 + k)
-
+  B = S₊ (2 + k)
   P : B → Type
-  P = F.Hopf
-
-  T : Type
+  P x = F.E (Iso.fun base x)
   T = Σ B P
 
-  private
-    dimension : suc (suc k + suc k) ≡ (3 + k + k)
-    dimension = cong (suc ∘ suc) (+-suc k k)
-
-    -- This direction keeps the inverse map definitionally equal to the
-    -- explicit pushout-to-total map, so its basepoint computes directly.
-    totalJoin : Iso T (join (S₊ (suc k)) (S₊ (suc k)))
-    totalJoin = compIso
-      (invIso (equivToIso (_ , F.isEquivTotalSpaceHopfPush→TotalSpace)))
-      F.joinIso₁
-
-  totalSphere : Iso T (S₊ (3 + k + k))
-  totalSphere = compIso totalJoin
-    (compIso (IsoSphereJoin (suc k) (suc k))
-      (pathToIso (cong S₊ dimension)))
-
-  attaching-map : S₊∙ (3 + k + k) →∙ S₊∙ (2 + k)
-  fst attaching-map x = fst (Iso.inv totalSphere x)
-  snd attaching-map = refl
+  -- In the flattened total space, (a,x) ↦ (x,μ x a) turns the two
+  -- legs into projections, hence the total space is the join X * X.
+  totalSphere : Iso T (S₊ (suc (suc k + suc k)))
+  totalSphere = compIso (Σ-cong-iso-fst {B = F.E} base)
+    (compIso F.FlattenIso.isom
+      (compIso (pushoutIso' F.Σf F.Σg fst snd coordinates end end refl refl)
+        (compIso (joinPushout-iso-join X X) (IsoSphereJoin (suc k) (suc k)))))
+    where
+    coordinates : X × X ≃ X × X
+    coordinates = compEquiv Σ-swap-≃ (Σ-cong-equiv-snd left)
+    end : Unit* {ℓ-zero} × X ≃ X
+    end = isoToEquiv lUnit*×Iso

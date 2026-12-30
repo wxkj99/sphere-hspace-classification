@@ -1,509 +1,175 @@
--- Upstream: aljungstrom/cubical, branch silly_steen (commit date 2026-10-07).
--- Source: Cubical/Cohomology/EilenbergMacLane/Steenrod/Base.agda
--- Adapted to our library version.
-{-# OPTIONS --safe --lossy-unification #-}
-
+{-# OPTIONS --safe --cubical --lossy-unification #-}
 module LW.Steenrod.Base where
 
-open import Cubical.Cohomology.EilenbergMacLane.Base
-open import Cubical.Cohomology.EilenbergMacLane.Groups.Sn
-open import Cubical.Cohomology.EilenbergMacLane.CupProduct
-open import Cubical.Cohomology.EilenbergMacLane.Gysin
-open import Cubical.Cohomology.EilenbergMacLane.Rings.RPinf
-open import Cubical.Cohomology.EilenbergMacLane.Groups.RPinf
-open import LW.Steenrod.SumTemp2
-open LW.Steenrod.SumTemp2 public using (RP→EM-ℤ/2-CharacIso')
-
-open import Cubical.Homotopy.EilenbergMacLane.CupProduct
-open import Cubical.Homotopy.EilenbergMacLane.CupProductTensor
-  renaming (_⌣ₖ_ to _⌣ₖ⊗_ ; ⌣ₖ-0ₖ to ⌣ₖ-0ₖ⊗ ; 0ₖ-⌣ₖ to 0ₖ-⌣ₖ⊗)
-open import Cubical.Homotopy.Connected
-open import Cubical.Homotopy.EilenbergMacLane.GradedCommTensor
-  hiding (⌣ₖ-comm)
-open import Cubical.Homotopy.EilenbergMacLane.GroupStructure
+open import Topology
+open import Cubical.Data.Sigma using (ΣPathP; prodIso)
+open import Cubical.Data.Bool using (isSetBool)
 open import Cubical.Homotopy.EilenbergMacLane.Base
-open import Cubical.Homotopy.EilenbergMacLane.Properties
-open import Cubical.Homotopy.Loopspace
-open import Cubical.Homotopy.Group.Base
-open import Cubical.Homotopy.EilenbergMacLane.Order2
+open import Cubical.Homotopy.EilenbergMacLane.CupProduct using (0ₖ-⌣ₖ; ⌣ₖ-0ₖ)
+open import Cubical.Cohomology.EilenbergMacLane.Base using (subst-EM-0ₖ; EM→-charac)
+open import LW.Cover
+open import Cubical.Cohomology.EilenbergMacLane.Groups.RPinf using (⌣RP∞'Equiv)
+open import LW.Cube
+open import LW.Steenrod.Grading using (⌣ₖ₂; module Graded)
 
-open import Cubical.Functions.Morphism
-open import Cubical.Functions.Embedding
-open import Cubical.Functions.Surjection
+Grade : (X : Line) → (Pts X → ℕ) → ℕ → Type
+Grade X n d = ∀ i → n i +' n (opposite X i) ≡ d
 
-open import Cubical.Foundations.Prelude
-open import Cubical.Foundations.Transport
-open import Cubical.Foundations.HLevels
-open import Cubical.Foundations.Function
-open import Cubical.Foundations.GroupoidLaws
-open import Cubical.Foundations.Path
-open import Cubical.Foundations.Equiv
-open import Cubical.Foundations.Pointed
-open import Cubical.Foundations.Pointed.Homogeneous
-open import Cubical.Foundations.Isomorphism
-open import Cubical.Foundations.Equiv.HalfAdjoint
-open import Cubical.Foundations.Univalence
-
-open import Cubical.HITs.PropositionalTruncation as PT
-open import Cubical.HITs.SetTruncation as ST
-open import Cubical.HITs.Truncation as TR
-open import Cubical.HITs.Sn hiding (S)
-open import Cubical.HITs.Pushout
-open import Cubical.HITs.EilenbergMacLane1
-open import Cubical.HITs.Susp
-open import Cubical.HITs.S1
-open import Cubical.HITs.RPn
-open import LW.Compat
-open import LW.RPn.Unordered
-open import LW.RPn.JoinFubini
-open import Cubical.HITs.Join
-open import Cubical.HITs.SmashProduct hiding (SmashAdjIso)
-
-open import Cubical.Data.Empty as ⊥
-open import Cubical.Relation.Nullary
-
-open import Cubical.Data.Unit
-open import Cubical.Data.Nat
-open import Cubical.Data.Nat.Order hiding (eq)
-open import Cubical.Data.Sigma
-open import Cubical.Data.Bool hiding (_≤_)
-
-open import Cubical.Algebra.Group.Base
-open import Cubical.Algebra.AbGroup.Base
-open import Cubical.Algebra.Group.MorphismProperties
-open import Cubical.Algebra.Group.Morphisms
-open import Cubical.Algebra.Ring
-open import Cubical.Algebra.CommRing
-open import Cubical.Algebra.CommRing.Instances.IntMod
-open import Cubical.Algebra.Group.Instances.IntMod
-open import Cubical.Algebra.AbGroup.Instances.IntMod
-
-open import Cubical.Data.Fin.Arithmetic
-open import Cubical.Data.Fin.Base
-
-open RingStr renaming (_+_ to _+r_)
-open PlusBis
-
-open Iso
-
--- 1. Construction of the steenrod squares
-{-
-Idea : We know that
-  (RP∞ → EM ℤ/2 n → EM ℤ/2 (n + n)) ≃
-  (EM ℤ/2 n → EM ℤ/2 0 × ... × EM ℤ/2 (n + n))
-
-The RHS of this equivalence is the type of the total Steendrod square
-(with the invidivual squares Sqⁱ given by taken i:th projection). To
-define it, we work on the LHS of the equivalence.
-
-We can generalise the LHS: Given a point (X : RP∞) and a function n :
-X → ℕ, we may consider the sum of n, defined as follows:
--}
-
-∑RP∞' : (X : RP∞' ℓ-zero) (n : fst X → ℕ) → ℕ
-∑RP∞' X n =
-  RP∞'→SetRec isSetℕ X
-   (λ x → n x +' n (RP∞'-fields.notRP∞' X x))
-   λ x → +'-comm (n x) _ ∙ cong (n (RP∞'-fields.notRP∞' X x) +'_)
-                           (cong n (sym (notNotRP∞' X x)))
-
-∑RP∞'≡ : (X : RP∞' ℓ-zero) (x : fst X) (n : fst X → ℕ)
-  → ∑RP∞' X n ≡ n x +' n (RP∞'-fields.notRP∞' X x)
-∑RP∞'≡ = RP∞'pt→Prop (λ _ → isPropΠ2 λ _ _ → isSetℕ _ _)
-  λ { false n → +'-comm (n true) (n false)
-     ; true n → refl}
-
-{-
-We may now ask: is there a function S_X taking undordered pairs
-  (p : Π[ x : X ] (EM ℤ/2 (n x))) to EM ℤ/2 (∑ n).
-
-In the special case when n is constant, we may define the total
-Steenrod square S : (RP∞ → EM ℤ/2 n → EM ℤ/2 (n + n)) by taking the
-diagonal of the above construction S(X,x) := S_X (λ _ → x)
-
-So, the challenge: define, for each X : RP∞ and n : X → ℕ a function
-of type Π[ x : X ] (EM ℤ/2 (n x)) → EM ℤ/2 (∑ n).
-
-It's easy to do this when X is Bool (just take the cup product).
-
-Problem: Woud like (Π[ x : X ] (EM ℤ/2 (n x)) → EM ℤ/2 (∑ n)) to be at
-least an hSet for this argument to work.
-
-Solution: beef up
-  (Π[ x : X ] (EM ℤ/2 (n x)) → EM ℤ/2 (∑ n))
-with a structure turning it into an
-hSet -}
-
--- The relation
-module _ {ℓ} (X : RP∞' ℓ) (A : fst X → Pointed ℓ) (B : Pointed ℓ) where
-  BipointedUnordJoin : (f : ((x : fst X) → A x .fst) → fst B) → Type ℓ
-  BipointedUnordJoin f =
-      (g : (x : fst X) → A x .fst)
-    → UnordJoinR X (λ x → g x ≡ A x .snd)
-    → f g ≡ B .snd
-
--- The 'full' type of steenrod squares.
-SteenrodFunType : (X : RP∞' ℓ-zero) (n : fst X → ℕ) → Type
-SteenrodFunType X n =
-  Σ[ f ∈ (((x : fst X) → EM ℤ/2 (n x)) → EM ℤ/2 (∑RP∞' X n)) ]
-    BipointedUnordJoin X (λ x → EM∙ ℤ/2 (n x)) (EM∙ ℤ/2 (∑RP∞' X n)) f
-
--- Goal: Show that SteenrodFunType is simply the type of bipointed
--- functions when X is Bool. This allows us, in particular, to
--- conclude that it is an hSet.
-
--- We characterise the structure BipointedJoinBool in this case
-module _ {ℓ} (A B T :  Pointed ℓ)
-         (f : fst A → fst B → fst T) where
-  BipointedJoinBool : Type ℓ
-  BipointedJoinBool = (a : A .fst) (b : B .fst)
-      → join (a ≡ A .snd) (b ≡ B .snd)
-      → f a b ≡ T .snd
-
-  BipointedJoinBool' : Type ℓ
-  BipointedJoinBool' =
-    Σ[ l ∈ ((a : singl (pt A)) (b : fst B) → f (fst a) b ≡ T .snd) ]
-    Σ[ r ∈ ((b : singl (pt B)) (a : fst A) → f a (fst b) ≡ T .snd) ]
-      ((a : _) (b : _) → l a (fst b) ≡ r b (fst a))
-
-  BipointedJoinBool'' : Type ℓ
-  BipointedJoinBool'' =
-    Σ[ l ∈ ((b : fst B) → f (pt A) b ≡ T .snd) ]
-    Σ[ r ∈ ((a : fst A) → f a (pt B) ≡ T .snd) ]
-      l (pt B) ≡ r (pt A)
-
-  IsoBipointedJoinBool₁ : Iso BipointedJoinBool BipointedJoinBool'
-  fst (Iso.fun IsoBipointedJoinBool₁ F) (a , p) b = F a b (inl (sym p))
-  fst (snd (Iso.fun IsoBipointedJoinBool₁ F)) (b , p) a = F a b (inr (sym p))
-  snd (snd (Iso.fun IsoBipointedJoinBool₁ F)) (a , p) (b , q) =
-    cong (F a b) (push (sym p) (sym q))
-  Iso.inv IsoBipointedJoinBool₁ (l , r , lr) a b (inl x) = l (a , sym x) b
-  Iso.inv IsoBipointedJoinBool₁ (l , r , lr) a b (inr x) = r (b , sym x) a
-  Iso.inv IsoBipointedJoinBool₁ (l , r , lr) a b (push p q i) = lr (a , sym p) (b , sym q) i
-  Iso.sec IsoBipointedJoinBool₁ _ = refl
-  Iso.ret IsoBipointedJoinBool₁ F = funExt λ a → funExt λ b → funExt
-    λ { (inl x) → refl ; (inr x) → refl ; (push a b i) → refl}
-
-  IsoBipointedJoinBool₂ : Iso BipointedJoinBool' BipointedJoinBool''
-  IsoBipointedJoinBool₂ = compIso
-    (Σ-cong-iso
-      {B = λ l → Σ[ r ∈ ((b : singl (pt B)) (a : fst A) → f a (fst b) ≡ T .snd) ]
-                   ((a : _) (b : _) → l a (fst b) ≡ r b (fst a))}
-      {B' = λ l → Σ[ r ∈ ((b : singl (pt B)) (a : fst A) → f a (fst b) ≡ T .snd) ]
-                   ((b : _) → l (fst b) ≡ r b (pt A))}
-      (DomainContrIso (isContrSingl (pt A)))
-        λ x → Σ-cong-iso-snd λ r → DomainContrIso (isContrSingl (pt A)))
-      (Σ-cong-iso-snd
-        λ l → Σ-cong-iso {B = λ r → ((b : _) → l (fst b) ≡ r b (pt A))}
-                          {B' = λ r → (l (pt B) ≡ r (pt A))}
-      (DomainContrIso (isContrSingl (pt B)))
-      λ _ → DomainContrIso (isContrSingl (pt B)))
-
-  IsoBipointedJoinBool₃ : Iso BipointedJoinBool BipointedJoinBool''
-  IsoBipointedJoinBool₃ = compIso IsoBipointedJoinBool₁ IsoBipointedJoinBool₂
-
--- Characterisation of the type of functions with a BipointedJoinBool
--- structure
-module _ (A B T : Pointed ℓ-zero) where
-  Iso-ΣBipointedJoinBool-⋀→∙ :
-    Iso (Σ[ f ∈ (fst A → fst B → fst T) ] BipointedJoinBool A B T f)
-        (A ⋀∙ B →∙ T)
-  Iso-ΣBipointedJoinBool-⋀→∙ =
-    compIso (Σ-cong-iso-snd (λ f → IsoBipointedJoinBool₃ A B T f)) main
-    where
-    F : (T : Type) (t : T)
-      → Σ[ f ∈ (fst A → fst B → T) ]
-          BipointedJoinBool'' A B (T , t) f → (A ⋀∙ B →∙ (T , t))
-    fst (F T t (f , fl , fr , flr)) (inl x) = t
-    fst (F T t (f , fl , fr , flr)) (inr x) = f (fst x) (snd x)
-    fst (F T t (f , fl , fr , flr)) (push (inl x) i) = fr x (~ i)
-    fst (F T t (f , fl , fr , flr)) (push (inr x) i) = fl x (~ i)
-    fst (F T t (f , fl , fr , flr)) (push (push a i₁) i) = flr (~ i₁) (~ i)
-    snd (F T t (f , fl , fr , flr)) = refl
-
-    G-pre : (T : Type) (f : A ⋀ B → T)
-      → Σ[ g ∈ (fst A → fst B → T) ] BipointedJoinBool'' A B (T , f (inl tt)) g
-    fst (G-pre T f) a b = f (inr (a , b))
-    fst (snd (G-pre T f)) b = cong f (sym (push (inr b)))
-    fst (snd (snd (G-pre T f))) c = cong f (sym (push (inl c)))
-    snd (snd (snd (G-pre T f))) j i = f (push (push tt (~ j)) (~ i))
-
-    G-snd : (T : Type) (f : A ⋀ B → T) (t : T)
-      → (f (inl tt) ≡ t)
-      → BipointedJoinBool'' A B (T , t) (λ a b → f (inr (a , b)))
-    G-snd T f = J> G-pre T f .snd
-
-    G : (T : Type) (f : A ⋀ B → T) (t : T)
-      → (f (inl tt) ≡ t)
-      → Σ[ f ∈ (fst A → fst B → T) ] BipointedJoinBool'' A B (T , t) f
-    fst (G T f t x) a b = f (inr (a , b))
-    snd (G T f t x) = G-snd T f t x
-
-    F∘G≡ : (T : Type) (f : A ⋀ B → T) (t : T) (p : f (inl tt) ≡ t)
-      → F T t (G T f t p) ≡ (f , p)
-    F∘G≡ T f =
-      J> cong (F T (f (inl tt)))
-          (ΣPathP (refl , (transportRefl (G-pre T f .snd))))
-       ∙ ΣPathP ((funExt (
-               λ { (inl x) → refl
-                 ; (inr x) → refl
-                 ; (push (inl x) i) → refl
-                 ; (push (inr x) i) → refl
-                 ; (push (push a i₁) i) → refl})) , refl)
-
-    main : Iso (Σ[ f ∈ (fst A → fst B → fst T) ] BipointedJoinBool'' A B T f)
-              (A ⋀∙ B →∙ T)
-    Iso.fun main f = F (fst T) (snd T) f
-    Iso.inv main f = G (fst T) (fst f) (snd T) (snd f)
-    Iso.sec main f = F∘G≡ (fst T) (fst f) _ (snd f)
-    Iso.ret main f = ΣPathP (refl , transportRefl (snd f))
-
-  Iso-ΣBipointedJoinBool-Bipointed :
-     Iso (Σ[ f ∈ (fst A → fst B → fst T) ] BipointedJoinBool A B T f)
-          (A →∙ (B →∙ T ∙))
-  Iso-ΣBipointedJoinBool-Bipointed =
-    compIso (Iso-ΣBipointedJoinBool-⋀→∙) SmashAdjIso
-
-Iso-BipointedUnordJoin-BipointedJoinBool :
-  ∀ {ℓ} (A : Bool → Pointed ℓ) (B : Pointed ℓ)
-  → (f : ((x : Bool) → A x .fst) → fst B)
-  → Iso (BipointedUnordJoin (RP∞'∙ ℓ) A B f)
-         (BipointedJoinBool (A true) (A false) B
-           λ a b → f (CasesBool true a b))
-Iso-BipointedUnordJoin-BipointedJoinBool A B f =
-  compIso (codomainIsoDep (λ g → domIso join-UnordJoinR-iso))
-    (compIso (ΠIso ΠBool×Iso λ g
-      → codomainIso (pathToIso
-        (cong (_≡ B .snd) (cong f (sym (CasesBoolη g)))))) curryIso)
-
--- SteenrodFunType at Bool is Bipointed maps
-isSetSteenrodFunTypeBoolIso : (n : Bool → ℕ)
-  → Iso (SteenrodFunType (RP∞'∙ ℓ-zero) n)
-         (EM∙ ℤ/2 (n true) →∙ (EM∙ ℤ/2 (n false) →∙ EM∙ ℤ/2 (n true +' n false) ∙))
-isSetSteenrodFunTypeBoolIso n =
-  (compIso (Σ-cong-iso-snd (λ f → Iso-BipointedUnordJoin-BipointedJoinBool _ _ _))
-    (compIso (invIso (Σ-cong-iso (compIso (invIso curryIso)
-                                  (invIso (ΠIso ΠBool×Iso λ f → idIso)))
-                      λ g → idIso))
-    (Iso-ΣBipointedJoinBool-Bipointed (EM∙ ℤ/2 (n true)) (EM∙ ℤ/2 (n false))
-             (EM∙ ℤ/2 (n true +' n false)))))
-
--- Corollary 1: SteenrodFunType is always a set
-isSetSteenrodFunType : (X : RP∞' ℓ-zero) (n : fst X → ℕ)
-  → isSet (SteenrodFunType X n)
-isSetSteenrodFunType = RP∞'pt→Prop (λ _ → isPropΠ λ _ → isPropIsOfHLevel 2)
-  λ n → isOfHLevelRetractFromIso 2
-  (isSetSteenrodFunTypeBoolIso n)
-  (isConnected→∙ (suc (n true)) 1
-  (isConnectedEM (n true))
-  (subst (λ m → isOfHLevel m (EM∙ ℤ/2 (n false) →∙ EM∙ ℤ/2 (n true +' n false)))
-         (cong suc (+-comm 1 (n true)) )
-         (isConnected→∙ (suc (n false)) (suc (n true))
-           (isConnectedEM (n false))
-           (subst (λ m → isOfHLevel (suc m) (EM ℤ/2 (n true +' n false)))
-              (cong suc (+'≡+ (n true) (n false))
-              ∙ (+-comm (suc (n true)) (n false)))
-              (hLevelEM ℤ/2 (n true +' n false))))))
-
--- Corollay 2: To show that two elements (f , p) and (g , q) of type
--- SteenrodFunType are equal, it suffices to show that f ≡ g
-SteenrodFunType≡ : (X : RP∞' ℓ-zero) (n : fst X → ℕ)
-  (f g : SteenrodFunType X n)
-  → fst f ≡ fst g
-  → f ≡ g
-SteenrodFunType≡ =
-  RP∞'pt→Prop (λ X → isPropΠ4 λ n _ _ _ → isSetSteenrodFunType X n _ _)
-   λ n f g p
-    → sym (Iso.ret (isSetSteenrodFunTypeBoolIso n) f)
-    ∙∙ cong (inv (isSetSteenrodFunTypeBoolIso n))
-         (→∙Homogeneous≡ (isHomogeneous→∙ (isHomogeneousEM _))
-           (funExt (λ x → →∙Homogeneous≡ (isHomogeneousEM _)
-             (funExt λ y → transportRefl _
-                          ∙ funExt⁻ p (×→ΠBool (x , y))
-                          ∙ sym (transportRefl _)))))
-    ∙∙ Iso.ret (isSetSteenrodFunTypeBoolIso n) g
-
--- We can now construct the Steenrod squares
-
--- To construct the steenrod squares, we need to:
--- a) construct the underlying function
---  Π[ x ∈ X ] (EM ℤ/2 (n x)) → EM ℤ/2 (∑ n) given
--- some (x : X)
-
-preSq : (X : RP∞' ℓ-zero) (x : fst X) (n : fst X → ℕ)
-     (f : ((x₁ : fst X) → EM ℤ/2 (n x₁))) → EM ℤ/2 (∑RP∞' X n)
-preSq X x n f =
-  subst (EM ℤ/2) (sym (∑RP∞'≡ X x n))
-        (⌣ₖ₂ (f x) (f (RP∞'-fields.notRP∞' X x)))
-
--- This is the cup product when X is Bool
-preSqBool : (n : Bool → ℕ) (f : ((x₁ : Bool) → EM ℤ/2 (n x₁)))
-  → EM ℤ/2 (∑RP∞' (RP∞'∙ ℓ-zero) n)
-preSqBool n f = ⌣ₖ₂ (f true) (f false)
-
-preSqBool≡ : (n : Bool → ℕ) (f : ((x₁ : Bool) → EM ℤ/2 (n x₁)))
-  → preSq (RP∞'∙ ℓ-zero) true n f ≡ preSqBool n f
-preSqBool≡ n f = (λ j → subst (EM ℤ/2)
-                     (isSetℕ _ _ (sym (∑RP∞'≡ (RP∞'∙ ℓ-zero) true n)) refl j)
-                     (preSqBool n f))
-           ∙ transportRefl _
-
--- We then need to b) show that this has a BipointedUnordJoin structure
-preSqCoh : (X : RP∞' ℓ-zero) (x : fst X) (n : fst X → ℕ)
-  → BipointedUnordJoin X (λ x₁ → EM∙ ℤ/2 (n x₁))
-                          (EM∙ ℤ/2 (∑RP∞' X n)) (preSq X x n)
-preSqCoh = JRP∞' λ n → Iso-BipointedUnordJoin-BipointedJoinBool
-                        (λ x₁ → EM∙ ℤ/2 (n x₁))
-                        (EM∙ ℤ/2 (∑RP∞' (RP∞'∙ ℓ-zero) n))
-                        (preSq (RP∞'∙ ℓ-zero) true n) .Iso.inv
-                        λ g x r → preSqBool≡ n _ ∙ preSqCohBool n g x r
-  where
-  preSqCohBool : (n : Bool → ℕ)
-    → BipointedJoinBool (EM∙ ℤ/2 (n true)) (EM∙ ℤ/2 (n false))
-                         (EM∙ ℤ/2 (∑RP∞' (RP∞'∙ ℓ-zero) n))
-           (λ a b → preSqBool n (CasesBool true a b))
-  preSqCohBool n =
-    Iso-ΣBipointedJoinBool-⋀→∙ (EM∙ ℤ/2 (n true)) (EM∙ ℤ/2 (n false))
-             (EM∙ ℤ/2 (∑RP∞' (RP∞'∙ ℓ-zero) n)) .Iso.inv
-      (preSq' n ∘∙ (⋀→Smash , refl)) .snd
-    where
-    preSq' : (n : Bool → ℕ)
-      → SmashPt (EM∙ ℤ/2 (n true)) (EM∙ ℤ/2 (n false))
-      →∙ EM∙ ℤ/2 (n true +' n false)
-    fst (preSq' n) basel = 0ₖ (n true +' n false)
-    fst (preSq' n) baser = 0ₖ (n true +' n false)
-    fst (preSq' n) (proj x y) = ⌣ₖ₂ x y
-    fst (preSq' n) (gluel a i) = ⌣ₖ-0ₖ {G'' = ℤ/2Ring} (n true) (n false) a i
-    fst (preSq' n) (gluer b i) = 0ₖ-⌣ₖ {G'' = ℤ/2Ring} (n true) (n false) b i
-    snd (preSq' n) = refl
-
--- and finally, because the codomain is an hSet and not an hProp,
--- c) verify that this construction is invariant under negation on X.
-
-preSqCohComm : (X : RP∞' ℓ-zero) (x : fst X) (n : fst X → ℕ)
-  → Path (SteenrodFunType X n)
-          (preSq X x n , preSqCoh X x n)
-          (preSq X (RP∞'-fields.notRP∞' X x) n
-            , preSqCoh X (RP∞'-fields.notRP∞' X x) n)
-preSqCohComm =
-  JRP∞' λ n → SteenrodFunType≡ (RP∞'∙ ℓ-zero) n _ _
-    (funExt λ f
-    → cong (subst (EM ℤ/2) (sym (∑RP∞'≡ (RP∞'∙ ℓ-zero) true n)))
-            (⌣ₖ-commℤ/2 (n true) (n false) (f true) (f false))
-     ∙ help _ (+'-comm (n false) (n true)) _
-              (sym (∑RP∞'≡ (RP∞'∙ ℓ-zero) true n))
-              (sym (∑RP∞'≡ (RP∞'∙ ℓ-zero) false n))
-        (⌣ₖ₂ (f false) (f true)))
-  where
-  help : {n : ℕ} (m : ℕ) (p : n ≡ m) (l : ℕ) (q : m ≡ l) (r : n ≡ l)
-    → (x : EM ℤ/2 n)
-    → subst (EM ℤ/2) q (subst (EM ℤ/2) p x) ≡ subst (EM ℤ/2) r x
-  help = J> (J> λ r x
-    → transportRefl _
-     ∙ λ j → subst (EM ℤ/2) (isSetℕ _ _ refl r j) x)
-
--- This gives the total Steenrod squares (as an element of SteenrodFunType)
-SteenrodFun : (X : RP∞' ℓ-zero) (n : fst X → ℕ) → SteenrodFunType X n
-SteenrodFun X n =
-  RP∞'→SetRec
-    (isSetSteenrodFunType X n) X
-    (λ x → preSq X x n , preSqCoh X x n)
-    (λ x → preSqCohComm X x n)
-
--- The total square without the additional structure
-S : (X : RP∞' ℓ-zero) (n : fst X → ℕ)
-       (f : ((x₁ : fst X) → EM ℤ/2 (n x₁))) → EM ℤ/2 (∑RP∞' X n)
-S X n f = SteenrodFun X n .fst f
-
-SteenrodFunId : (X : RP∞' ℓ-zero) (n : fst X → ℕ)
-  (x : fst X) (g : (x₁ : fst X) → EM ℤ/2 (n x₁))
-  → S X n g ≡ preSq X x n g
-SteenrodFunId X n x g i =
-  RP∞'→SetRecβ
-    (isSetSteenrodFunType X n) X
-    (λ x → preSq X x n , preSqCoh X x n)
-    (λ x → preSqCohComm X x n) x i .fst g
-
-SteenrodFunBool : (n : Bool → ℕ) (g : _)
-  → S (RP∞'∙ ℓ-zero) n g ≡ ⌣ₖ₂ (g true) (g false)
-SteenrodFunBool n g = SteenrodFunId (RP∞'∙ ℓ-zero) n true g ∙ preSqBool≡ n g
-
--- The total squares (with the expected type)
 private
-  makeSquare : (n : ℕ)
-      → (EM ℤ/2 1 → EM ℤ/2 n → EM ℤ/2 (n +' n))
-      → (EM ℤ/2 n → (EM ℤ/2) ˣ (n +' n))
-  makeSquare n f y = Iso.fun (RP→EM-ℤ/2-CharacIso _) λ x → f x y
+  opaque
+    thin : ∀ X n d → Grade X n d → Thin (PairMask.D X n d)
+    thin = onLine (λ X → isPropΠ3 λ n d p → isPropThin {p = PairMask.D X n d}) λ n d p →
+      subst (λ k → Thin (PairMask.D B n k)) (p fzero) (ordered₂ n)
 
-  makeSquare' : (n : ℕ)
-      → (RP∞' ℓ-zero → EM ℤ/2 n → EM ℤ/2 (n +' n))
-      → (EM ℤ/2 n → (EM ℤ/2) ˣ (n +' n))
-  makeSquare' n f y = makeSquare n (λ x y → f (EM₁-ℤ/2→RP∞' x) y) y
+  raw : ∀ X n d → Grade X n d → Pts X → Vec X n → K d
+  raw X n d p i f = subst K (p i) (⌣ₖ₂ (f i) (f (opposite X i)))
 
-∑RP∞'const : (X : RP∞' ℓ-zero) (n : ℕ) → ∑RP∞' X (λ _ → n) ≡ (n +' n)
-∑RP∞'const = RP∞'pt→Prop (λ _ → isPropΠ λ _ → isSetℕ _ _) λ  _ → refl
+  module _ (n : Pts B → ℕ) (d : ℕ) (p : Grade B n d) where
+    erase-cup : ∀ a b (x : K (n fzero)) (y : K (n fone)) →
+      subst K (p fzero) (⌣ₖ₂ (a ▷ₖ x) (b ▷ₖ y)) ≡ (a and b) ▷ₖ subst K (p fzero) (⌣ₖ₂ x y)
+    erase-cup true true x y = refl
+    erase-cup true false x y = cong (subst K (p fzero))
+      (⌣ₖ-0ₖ {G'' = ℤ/2Ring} (n fzero) (n fone) x) ∙ subst-EM-0ₖ {G = ℤ/2} (p fzero)
+    erase-cup false b x y = cong (subst K (p fzero))
+      (0ₖ-⌣ₖ {G'' = ℤ/2Ring} (n fzero) (n fone) (b ▷ₖ y)) ∙ subst-EM-0ₖ {G = ℤ/2} (p fzero)
 
-SqTot : (n : ℕ) → EM ℤ/2 n → (EM ℤ/2) ˣ (n +' n)
-SqTot n = makeSquare' n λ X y → subst (EM ℤ/2) (∑RP∞'const X n) (S X (λ _ → n) (λ _ → y))
+    β : ∀ i (f : Vec B n) → (d , raw B n d p i f) ≡
+      Graded._·ₖ_ (n i , f i) (n (opposite B i) , f (opposite B i))
+    β i f = sym (ΣPathP (p i , subst-filler K (p i) (⌣ₖ₂ (f i) (f (opposite B i)))))
 
-SqIneq : (n i : ℕ) (p : i ≤ n) → (i +' n) ≤ (n +' n)
-SqIneq n i p =
-  subst2 _≤_ (sym (+'≡+ i n)) (sym (+'≡+ n n))
-    (≤-+-≤ p (0 , refl))
+  opaque
+    reduced : ∀ X i n d (p : Grade X n d) →
+      PairMask.D X n d (raw X n d p i) ≡ raw X n d p i
+    reduced = onMark λ n d p → snd (PairMask.fixed B n d (raw B n d p fzero)
+      (λ m f → erase-cup n d p (m fzero) (m fone) (f fzero) (f fone)))
 
-Sq : (n i : ℕ) → (i ≤ n) → EM ℤ/2 n → EM ℤ/2 (i +' n)
-Sq n i p x = projˣ (EM ℤ/2) (n +' n) (i +' n) (SqIneq n i p) (SqTot n x)
+    swap : ∀ X i n d (p : Grade X n d) → raw X n d p i ≡ raw X n d p (opposite X i)
+    swap = onMark λ n d p → funExt λ f → Graded.fiber refl
+      (β n d p fzero f ∙ Graded.comm (n fzero , f fzero) (n fone , f fone)
+        ∙ sym (β n d p fone f))
 
-open import Cubical.Data.FinData.DepFinVec
+    commute : ∀ {d} a b (v : K d) → a ▷ₖ (b ▷ₖ v) ≡ b ▷ₖ (a ▷ₖ v)
+    commute true b v = refl
+    commute false true v = refl
+    commute false false v = refl
 
-RP→EM-ℤ/2-CharacIso'-expl' : (n : ℕ) (f : _) (x : _)
-  → Iso.inv (RP→EM-ℤ/2-CharacIso' n) f x
-    ≡ sum {A = EM ℤ/2} _+ₖ_ ⌣ₖ₂' (expEM₁ x) (fst f) n
-RP→EM-ℤ/2-CharacIso'-expl' zero f x = sym (1ₖ-⌣ₖ {G'' = ℤ/2Ring} zero (fst f zero))
-  ∙ sym (transportRefl _)
-  ∙ sym (transportRefl _)
-RP→EM-ℤ/2-CharacIso'-expl' (suc n) f x =
-  (cong₂ _+ₖ_ ((λ j → subst (EM ℤ/2) (isSetℕ _ _ (+'-suc₁ n) (+'≡+ 1 n) j)
-               (⌣[]ₖ-syntax ℤ/2Ring x (RP→EM-ℤ/2-CharacIso'-expl' n (ΠDepFinVec↓ n (EM∙ ℤ/2) f) x j)))
-    ∙ cong₂ (⌣ₖ₂' 1 n) refl (cong (λ s → sum-helper≤ n s _+ₖ_ n (0 , (λ _ → n)))
-        (funExt λ p → funExt λ r →
-          cong (subst (EM ℤ/2) (snd r))
-            (cong (⌣ₖ₂' (fst r) p (expEM₁ x (fst r)))
-              (ΠDepFinVec↓₁≡ n (EM∙ ℤ/2) f p r))))
-    ∙ sym (distrL-sum-helper≤ n
-        (λ p r → subst (EM ℤ/2) (snd r)
-                   (⌣ₖ₂' (fst r) p (expEM₁ x (fst r)) (fst f p)))
-        (0ₖ n) _+ₖ_ _+ₖ_ (⌣ₖ₂' 1 n)
-          (λ b a1 a2 → sym (distrL⌣ₖ₂' 1 n b a1 a2))
-          x n (0 , refl)))
-    
-    (λ _ → fst f (suc n)))
-    ∙ cong₂ _+ₖ_
-      (sum-helper<-eq (suc n) _ _ _+ₖ_
-          help' n
-        (0 , refl)
-        (≤-trans (0 , (λ _ → n)) (1 , refl))
-        (≤-trans (1 , (λ _ → suc n)) (0 , (λ _ → suc n))))
-      (refl {x = (fst f (suc n))} 
-        ∙ (sym (1ₖ-⌣ₖ {G'' = ℤ/2Ring} (suc n) (fst f (suc n)))
-        ∙ sym (transportRefl _))
-        ∙ sym (transportRefl _))
-  where
-  help' : (t : ℕ) (q : t < suc n) →
-      ⌣ₖ₂' 1 n x
-      (subst (EM ℤ/2) (λ i → predℕ (snd (<-weaken q) i))
-       (⌣ₖ₂' (fst q) t (expEM₁ x (fst q)) (fst f t)))
-      ≡
-      subst (EM ℤ/2) (snd (<-weaken q))
-      (⌣ₖ₂' (fst (<-weaken q)) t (⌣ₖ₂' 1 (fst q) x (expEM₁ x (fst q)))
-       (fst f t))
-  help' t r =
-      (sym (substCommSlice (EM ℤ/2) (EM ℤ/2 ∘ suc)
-            (λ n p → ⌣ₖ₂' 1 n x p) (cong predℕ (snd (<-weaken r))) s)
-    ∙ cong (λ p → subst (EM ℤ/2) p (⌣ₖ₂' 1 (fst r + t) x s))
-           (isSetℕ _ _ (cong suc (cong predℕ (snd (<-weaken r))))
-                        (snd (<-weaken r))))
-    ∙ cong (subst (EM ℤ/2) (snd (<-weaken r)))
-           (assoc⌣ₖ₂' 1 (fst r) t x (expEM₁ x (fst r)) (fst f t))
+module Products (X : Line) (n : Pts X → ℕ) (d : ℕ) (p : Grade X n d) where
+  private
+    marked : Pts X → Fix (PairMask.D X n d)
+    marked i = raw X n d p i , reduced X i n d p
+
+    descend : Fix (PairMask.D X n d)
+    descend = choose (Thin.set (thin X n d p)) X marked λ i →
+      Thin.ext (thin X n d p) (marked i) (marked (opposite X i)) (swap X i n d p)
+
+  product : Vec X n → K d
+  product = fst descend
+
+  before : (Pts X → Bool) → Fix (PairMask.D X n d)
+  fst (before m) v = product (λ i → m i ▷ₖ v i)
+  snd (before m) = funExt λ v → cong (Sum.σ (power (bit d) X))
+    (funExt λ t → cong product (funExt λ i → commute (m i) (t i) (v i)))
+    ∙ funExt⁻ (snd descend) (λ i → m i ▷ₖ v i)
+
+  after : Bool → Fix (PairMask.D X n d)
+  fst (after b) v = b ▷ₖ product v
+  snd (after true) = snd descend
+  snd (after false) = funExt λ _ → Sum.unit (power (bit d) X) false (0ₖ d)
+
+open Products public using (product)
+open Products using (before; after)
+
+opaque
+  graded-β : ∀ n d (p : Grade B n d) (f : Vec B n) → (d , product B n d p f) ≡
+    Graded._·ₖ_ (n fzero , f fzero) (n fone , f fone)
+  graded-β n d p = β n d p fzero
+
+  private
+    pass : ∀ X n d p m → before X n d p m ≡ after X n d p (all X m)
+    pass = onLine (λ X → isPropΠ3 λ n d p → isPropΠ λ m →
+      Thin.set (thin X n d p) (before X n d p m) (after X n d p (all X m))) λ n d p m →
+        Thin.ext (thin B n d p) (before B n d p m) (after B n d p (all B m))
+          (funExt λ v → erase-cup n d p (m fzero) (m fone) (v fzero) (v fone))
+
+    off : ∀ X → all X (λ _ → false) ≡ false
+    off = onLine (λ X → isSetBool (all X (λ _ → false)) false) refl
+
+  erase : ∀ X n d p (v : Vec X n) (m : Pts X → Bool) →
+    product X n d p (λ i → m i ▷ₖ v i) ≡ all X m ▷ₖ product X n d p v
+  erase X n d p v m = funExt⁻ (cong fst (pass X n d p m)) v
+
+twice : ℕ → ℕ
+twice d = d +' d
+
+opaque
+  norm : (X : Line) (d : ℕ) → (Pts X → K d) → K (twice d)
+  norm X d = product X (λ _ → d) (twice d) (λ _ → refl)
+
+  mask-norm : ∀ X d (f : Pts X → K d) m →
+    norm X d (λ i → m i ▷ₖ f i) ≡ all X m ▷ₖ norm X d f
+  mask-norm X d = erase X (λ _ → d) (twice d) (λ _ → refl)
+
+  product-β : ∀ d (g : Pts B → K d) → norm B d g ≡ ⌣ₖ₂ {d} {d} (g fzero) (g fone)
+  product-β d g = transportRefl _
+
+  origin : ∀ X d → norm X d (λ _ → 0ₖ d) ≡ 0ₖ (d +' d)
+  origin X d = mask-norm X d z (λ _ → false)
+    ∙ cong (λ b → _▷ₖ_ {d +' d} b (norm X d z)) (off X)
     where
-    s = (⌣ₖ₂' (fst r) t (expEM₁ x (fst r)) (fst f t))
+    z : Pts X → K d
+    z _ = 0ₖ d
+
+  axis : ∀ X d i (g : Pts X → K d) → g i ≡ 0ₖ d → norm X d g ≡ 0ₖ (d +' d)
+  axis X d = onMark {P = λ Y y → ∀ (g : Pts Y → K d) →
+    g y ≡ 0ₖ d → norm Y d g ≡ 0ₖ (d +' d)} (λ g p → product-β d g
+      ∙ cong (λ t → ⌣ₖ₂ {d} {d} t (g fone)) p
+      ∙ 0ₖ-⌣ₖ {G'' = ℤ/2Ring} d d (g fone)) X
+
+lineCup : ∀ n → Line → K n → K (suc n)
+lineCup zero = ⌣ₖ₂ {1} {0}
+lineCup (suc n) = ⌣ₖ₂ {1} {suc n}
+
+line-base : ∀ n x → lineCup n B x ≡ 0ₖ (suc n)
+line-base zero = 0ₖ-⌣ₖ {G'' = ℤ/2Ring} 1 zero
+line-base (suc n) = 0ₖ-⌣ₖ {G'' = ℤ/2Ring} 1 (suc n)
+
+line-zero : ∀ n t → lineCup n t (0ₖ n) ≡ 0ₖ (suc n)
+line-zero zero = ⌣ₖ-0ₖ {G'' = ℤ/2Ring} 1 zero
+line-zero (suc n) = ⌣ₖ-0ₖ {G'' = ℤ/2Ring} 1 (suc n)
+
+lineEquiv : ∀ n → (Line → K n) ≃ (K∙ 1 →∙ K∙ (suc n))
+fst (fst (lineEquiv n) f) t = lineCup n t (f t)
+snd (fst (lineEquiv n) f) = line-base n (f B)
+snd (lineEquiv zero) = snd (⌣RP∞'Equiv zero)
+snd (lineEquiv (suc n)) = snd (⌣RP∞'Equiv (suc n))
+
+-- Successive division by the line class reads the coefficient in output degree d.
+stepRP : ∀ n → Iso (Line → K (suc n)) ((Line → K n) × K (suc n))
+stepRP n = compIso (EM→-charac {A = EM∙ ℤ/2 1} (suc n))
+  (prodIso (equivToIso (invEquiv (lineEquiv n))) idIso)
+
+opaque
+  digit : ∀ N d → (Line → K N) → K d
+  digit N d f with discreteℕ N d
+  ... | yes e = subst K e (f B)
+  digit zero d f | no _ = 0ₖ d
+  digit (suc N) d f | no _ = digit N d (fst (Iso.fun (stepRP N) f))
+
+  top-digit : ∀ n f → digit n n f ≡ f B
+  top-digit n f with discreteℕ n n
+  ... | yes e = cong (λ p → subst K p (f B)) (isSetℕ _ _ e refl) ∙ transportRefl (f B)
+  ... | no ne = Empty.rec (ne refl)
+
+  next-digit : ∀ n d → d ≤ n → ∀ f → digit (suc n) d f ≡ digit n d (fst (Iso.fun (stepRP n) f))
+  next-digit n d p f with discreteℕ (suc n) d
+  ... | yes e = Empty.rec (<-irrefl (≤-trans (≤-reflexive e) p))
+  ... | no _ = refl
+
+  high-digit : ∀ n d → ¬ (d ≤ n) → ∀ f → digit n d f ≡ 0ₖ d
+  high-digit n d h f with discreteℕ n d
+  ... | yes e = Empty.rec (h (≤-reflexive (sym e)))
+  high-digit zero d h f | no _ = refl
+  high-digit (suc n) d h f | no _ = high-digit n d (λ p → h (≤-suc p)) (fst (Iso.fun (stepRP n) f))
+
+component : ∀ n d → K n → K d
+component n d x = digit (n +' n) d (λ u → norm u n (λ _ → x))
